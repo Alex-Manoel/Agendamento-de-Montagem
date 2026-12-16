@@ -235,3 +235,21 @@ nav.mainnav button.active { background:linear-gradient(180deg,#2c2c33,#222228); 
   .profilebar-inner { grid-template-columns:minmax(0,1fr) auto; }
   .brand-center { display:none; }
 }
+
+/* v10: estatísticas + foto obrigatória */
+.stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin-bottom:1rem; }
+@media (max-width:420px) { .stats-grid { grid-template-columns:1fr; } }
+.stat-card { margin:0; padding:.85rem 1rem; }
+.stat-row { display:flex; justify-content:space-between; align-items:center; margin-top:.45rem; color:var(--muted); }
+.stat-row b { font-size:1.15rem; color:var(--ink); }
+.stat-ok { color:var(--ok) !important; } .stat-warn { color:var(--warn) !important; }
+.photo-thumb { display:block; margin-top:.7rem; border-radius:12px; overflow:hidden;
+  border:1.5px solid #33333b; text-decoration:none; background:#0e0e10; }
+.photo-thumb img { width:100%; max-height:220px; object-fit:cover; display:block; }
+.photo-thumb span { display:block; padding:.5rem .8rem; font-size:.85rem; color:var(--muted); font-weight:600; }
+.photo-pick { display:flex; align-items:center; justify-content:center; gap:.5rem; cursor:pointer;
+  border:1.5px dashed #4a4a55; border-radius:12px; padding:1rem; font-weight:700;
+  background:rgba(34,197,94,.06); color:#7ee2a3; text-align:center; }
+.photo-pick input { display:none; }
+.photo-preview { width:100%; max-height:260px; object-fit:cover; border-radius:12px; margin:.7rem 0; display:block; }
+.photo-preview.hidden { display:none; }

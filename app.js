@@ -267,6 +267,21 @@ function viewMontagens() {
       (alerts.length === 1 ? " montagem precisa" : " montagens precisam") +
       " de remarcação (não consegue ir / devolvida pra reagendar).</div>";
   }
+  var ms = montadores();
+  if (ms.length) {
+    html += '<div class="stats-grid">' + ms.map(function (m) {
+      var mine = state.assemblies.filter(function (a) { return a.montador_id === m.id; });
+      var done = mine.filter(function (a) { return a.status === "concluida"; });
+      var doneToday = done.filter(function (a) { return a.scheduled_date === todayStr(); }).length;
+      var pending = mine.filter(function (a) {
+        return a.status === "agendada" || a.status === "nao_consegue" || a.status === "reagendar";
+      }).length;
+      return '<div class="card stat-card"><b>👷 ' + esc(profileName(m)) + '</b>' +
+        '<div class="stat-row"><span>✔ Finalizadas</span><b class="stat-ok">' + done.length +
+        (doneToday ? ' <span class="muted small">(' + doneToday + ' hoje)</span>' : '') + '</b></div>' +
+        '<div class="stat-row"><span>⏳ Faltam</span><b class="stat-warn">' + pending + '</b></div></div>';
+    }).join("") + '</div>';
+  }
   html += '<div class="filters">' +
     dropdown("filter-montador", state.filterMontador,
       [["todos", "Todos"]].concat(montadores().map(function (m) { return [m.id, profileName(m)]; }))) +
@@ -297,6 +312,9 @@ function cardAssembly(a, staffView) {
     (a.client_phone ? '<div class="meta">📱 ' + esc(a.client_phone) + "</div>" : "") +
     (staffView ? '<div class="meta">👷 Montador: <b>' + esc(m ? profileName(m) : "—") + "</b></div>" : "") +
     (a.observation ? '<div class="meta">📝 ' + esc(a.observation) + "</div>" : "") +
+    (a.photo_url ? '<a class="photo-thumb" href="' + esc(a.photo_url) + '" target="_blank" rel="noopener">' +
+      '<img src="' + esc(a.photo_url) + '" alt="Foto da montagem" loading="lazy">' +
+      '<span>📷 Foto da montagem — toque para ampliar</span></a>' : "") +
     ((a.status === "nao_consegue" || a.status === "reagendar") && a.status_reason
       ? '<div class="reason-box">⚠️ <b>' + (a.status === "reagendar" ? "Justificativa do cancelamento da conclusão" : "Justificativa do montador") +
         ":</b> " + esc(a.status_reason) + "</div>" : "") +
@@ -341,6 +359,17 @@ function cardAssembly(a, staffView) {
       '<p class="reason-error hidden" data-reason-error="' + a.id + '">A justificativa é obrigatória.</p>' +
       '<div class="row"><button class="btn btn-primary grow" data-action="reason-confirm" data-id="' + a.id + '">' +
       (late ? "Confirmar e devolver pra reagendar" : "Confirmar e avisar a loja") + "</button>" +
+      '<button class="btn grow" data-action="reason-cancel" data-id="' + a.id + '">Voltar</button></div></div>';
+  }
+  if (state.reasonForm && state.reasonForm.id === a.id && state.reasonForm.kind === "done-photo") {
+    html += '<div class="reason-form photo-form">' +
+      "<b>Concluir montagem</b>" +
+      '<p class="small muted">Adicione uma foto da montagem pronta. A foto é <b>obrigatória</b> para concluir.</p>' +
+      '<label class="photo-pick"><span>📷 Tirar foto ou escolher da galeria</span>' +
+      '<input type="file" accept="image/*" capture="environment" data-photo-input="' + a.id + '"></label>' +
+      '<img class="photo-preview hidden" data-photo-preview="' + a.id + '" alt="Prévia da foto">' +
+      '<p class="reason-error hidden" data-photo-error="' + a.id + '">Adicione a foto para concluir.</p>' +
+      '<div class="row"><button class="btn btn-ok grow" data-action="done-confirm" data-id="' + a.id + '">✔ Concluir com foto</button>' +
       '<button class="btn grow" data-action="reason-cancel" data-id="' + a.id + '">Voltar</button></div></div>';
   }
   return html + "</article>";
@@ -457,6 +486,26 @@ function viewAjustes() {
     '<button class="btn btn-block">Trocar senha</button></form></div>';
 }
 
+
+function compressImage(file) {
+  return new Promise(function (resolve) {
+    var img = new Image();
+    var url = URL.createObjectURL(file);
+    img.onload = function () {
+      var max = 1280;
+      var scale = Math.min(1, max / Math.max(img.width, img.height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(function (blob) { resolve(blob || file); }, "image/jpeg", 0.82);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
+
 /* ---------- ações ---------- */
 function bindMain() {
   document.querySelectorAll("[data-tab]").forEach(function (b) {
@@ -465,6 +514,15 @@ function bindMain() {
   var logout = $('[data-action="logout"]');
   if (logout) logout.onclick = async function () { await sb.auth.signOut(); };
 
+  document.querySelectorAll("[data-photo-input]").forEach(function (inp) {
+    inp.onchange = function () {
+      var file = inp.files && inp.files[0];
+      var prev = document.querySelector('[data-photo-preview="' + inp.dataset.photoInput + '"]');
+      if (file && prev) { prev.src = URL.createObjectURL(file); prev.classList.remove("hidden"); }
+      var err = document.querySelector('[data-photo-error="' + inp.dataset.photoInput + '"]');
+      if (err) err.classList.add("hidden");
+    };
+  });
   document.querySelectorAll("[data-dd-toggle]").forEach(function (b) {
     b.onclick = function (ev) {
       ev.stopPropagation();
@@ -548,9 +606,31 @@ function bindMain() {
           var r2 = await sb.from("assemblies").update({ status: "agendada", status_reason: null }).eq("id", id);
           if (r2.error) throw r2.error; toast("Montagem voltou para Agendada.");
         } else if (act === "done") {
-          if (!confirm("Marcar esta montagem como concluída?")) return;
-          var r3 = await sb.from("assemblies").update({ status: "concluida", completed_at: new Date().toISOString(), status_reason: null }).eq("id", id);
-          if (r3.error) throw r3.error; toast("Montagem concluída ✔ Obrigado!");
+          state.reasonForm = { id: id, kind: "done-photo" }; render();
+          var pf = document.querySelector('[data-photo-input="' + id + '"]');
+          if (pf) pf.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        } else if (act === "done-confirm") {
+          var fileInput = document.querySelector('[data-photo-input="' + id + '"]');
+          var file = fileInput && fileInput.files && fileInput.files[0];
+          if (!file) {
+            var perr = document.querySelector('[data-photo-error="' + id + '"]');
+            if (perr) perr.classList.remove("hidden");
+            return;
+          }
+          b.disabled = true; b.textContent = "Enviando foto…";
+          var blob = await compressImage(file);
+          var path = state.user.id + "/" + id + "-" + Date.now() + ".jpg";
+          var up = await sb.storage.from("montagens").upload(path, blob, { contentType: "image/jpeg" });
+          if (up.error) throw up.error;
+          var pub = sb.storage.from("montagens").getPublicUrl(path);
+          var r3 = await sb.from("assemblies").update({
+            status: "concluida", completed_at: new Date().toISOString(),
+            status_reason: null, photo_url: pub.data.publicUrl
+          }).eq("id", id);
+          if (r3.error) throw r3.error;
+          state.reasonForm = null;
+          toast("Montagem concluída com foto ✔ Obrigado!");
         } else if (act === "cant") {
           state.reasonForm = { id: id, kind: "cant" }; render();
           var ta = document.querySelector('[data-reason-input="' + id + '"]'); if (ta) { ta.scrollIntoView({ behavior: "smooth", block: "center" }); ta.focus(); }
