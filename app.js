@@ -169,7 +169,7 @@ function viewProfileBar() {
 function tabsForRole() {
   if (isMontador() || isUsuario()) return [["agenda", "🗓️", "Minha agenda"], ["ajustes", "⚙️", "Ajustes"]];
   if (canSchedule()) {
-    var t = [["montagens", "🗓️", "Montagens"], ["nova", "➕", "Nova"]];
+    var t = [["montagens", "🗓️", "Montagens"], ["nova", "➕", "Nova"], ["concluidas", "✔️", "Concluídas"]];
     if (isAdmin()) t.push(["equipe", "👥", "Equipe"]);
     t.push(["ajustes", "⚙️", "Ajustes"]);
     return t;
@@ -186,6 +186,7 @@ function viewNav() {
 function viewTab() {
   if (state.tab === "nova" && canSchedule()) return viewForm();
   if (state.tab === "equipe" && isAdmin()) return viewEquipe();
+  if (state.tab === "concluidas" && canSchedule()) return viewConcluidas();
   if (state.tab === "ajustes") return viewAjustes();
   if (isUsuario()) return '<h1>Minha agenda</h1><div class="card empty">Sua conta foi criada como <b>Usuário</b>.<br>Peça pro ADM liberar seu cargo (Crediário ou Montador) na aba Equipe.</div>';
   if (isMontador()) return viewAgendaMontador();
@@ -300,6 +301,29 @@ function viewMontagens() {
   return html;
 }
 
+
+function viewConcluidas() {
+  var done = state.assemblies
+    .filter(function (a) { return a.status === "concluida"; })
+    .sort(function (x, y) {
+      return (y.scheduled_date + y.scheduled_time).localeCompare(x.scheduled_date + x.scheduled_time);
+    });
+  var html = "<h1>Concluídas</h1><p class=\"muted small\">Montagens finalizadas, com a foto que o montador enviou. " +
+    "Toque na foto para ampliar.</p>";
+  if (!done.length) return html + '<div class="card empty">Nenhuma montagem concluída ainda.</div>';
+  var lastDate = "";
+  done.forEach(function (a) {
+    if (a.scheduled_date !== lastDate) {
+      lastDate = a.scheduled_date;
+      var label = a.scheduled_date === todayStr() ? "Hoje" :
+        a.scheduled_date === todayStr(-1) ? "Ontem" : fmtDate(a.scheduled_date);
+      html += "<h2>" + label + "</h2>";
+    }
+    html += cardAssembly(a, true);
+  });
+  return html;
+}
+
 function cardAssembly(a, staffView) {
   var m = montadorById(a.montador_id);
   var html = '<article class="card assembly status-' + a.status + '">' +
@@ -346,7 +370,7 @@ function cardAssembly(a, staffView) {
     html += '<button class="btn btn-warn grow" data-action="undo-done" data-id="' + a.id + '">Cancelar conclusão</button>';
   }
   html += "</div>";
-  if (state.reasonForm && state.reasonForm.id === a.id) {
+  if (state.reasonForm && state.reasonForm.id === a.id && state.reasonForm.kind !== "done-photo") {
     var late = state.reasonForm.kind === "undo-late";
     html += '<div class="reason-form">' +
       "<b>" + (late ? "Cancelar a conclusão desta montagem?" : "Não vou conseguir ir") + "</b>" +
