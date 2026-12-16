@@ -219,3 +219,9 @@ nav.mainnav button.active { background:linear-gradient(180deg,#2c2c33,#222228); 
 .profilebar-inner { max-width:none; grid-template-columns:minmax(0,1fr) auto; padding:.55rem 1.1rem; }
 .profile-right { display:flex; align-items:center; gap:1rem; justify-self:end; }
 @media (max-width:719px) { .profilebar-inner { padding:.55rem .8rem; } }
+
+/* v8: filtros proporcionais, sem quebra de linha */
+.filters { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; }
+.filters .dd { min-width:0; }
+.filters .dd-btn { border-radius:12px; padding:.65rem .85rem; font-size:.95rem; }
+.dd-btn > span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

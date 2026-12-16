@@ -269,9 +269,9 @@ function viewMontagens() {
   }
   html += '<div class="filters">' +
     dropdown("filter-montador", state.filterMontador,
-      [["todos", "Todos os montadores"]].concat(montadores().map(function (m) { return [m.id, profileName(m)]; }))) +
+      [["todos", "Todos"]].concat(montadores().map(function (m) { return [m.id, profileName(m)]; }))) +
     dropdown("filter-status", state.filterStatus,
-      [["ativos", "Ativas (agendadas + alertas)"], ["agendada", "Agendadas"], ["nao_consegue", "Não consegue ir"], ["reagendar", "Reagendar"],
+      [["ativos", "Ativas"], ["agendada", "Agendadas"], ["nao_consegue", "Não consegue ir"], ["reagendar", "Reagendar"],
        ["concluida", "Concluídas"], ["cancelada", "Canceladas"], ["todos", "Todas"]]) +
     "</div>";
   var list = filteredAssemblies();
