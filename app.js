@@ -212,6 +212,34 @@ function groupLabel(a) {
 var GROUP_ORDER = ["⚠️ Precisa remarcar", "Atrasadas", "Hoje", "Amanhã", "Próximos dias", "Concluídas / canceladas"];
 
 
+
+function dateOptions(current) {
+  var dias = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+  var opts = [];
+  for (var i = 0; i < 21; i++) {
+    var iso = todayStr(i);
+    var d = new Date(iso + "T12:00:00");
+    var label = (i === 0 ? "Hoje" : i === 1 ? "Amanhã" : dias[d.getDay()]) + " · " + fmtDate(iso);
+    opts.push([iso, label]);
+  }
+  if (current && !opts.some(function (o) { return o[0] === current; })) {
+    opts.unshift([current, fmtDate(current)]);
+  }
+  return opts;
+}
+function timeOptions(current) {
+  var opts = [];
+  for (var h = 7; h <= 19; h++) {
+    ["00", "30"].forEach(function (m) {
+      if (h === 19 && m === "30") return;
+      var t = (h < 10 ? "0" : "") + h + ":" + m;
+      opts.push([t, t]);
+    });
+  }
+  if (current && !opts.some(function (o) { return o[0] === current; })) opts.unshift([current, current]);
+  return opts;
+}
+
 /* ---------- menu de opções personalizado (sem select nativo) ---------- */
 function dropdown(action, currentValue, options, extra) {
   var cur = options.find(function (o) { return String(o[0]) === String(currentValue); }) || options[0];
@@ -344,8 +372,12 @@ function viewForm() {
     '<label class="field"><span>Endereço completo *</span><input name="address" required placeholder="Rua, número, bairro, cidade" value="' + v("address") + '"></label>' +
     '<label class="field"><span>O que vai montar *</span><input name="product" required placeholder="Ex.: guarda-roupa 6 portas" value="' + v("product") + '"></label>' +
     '<div class="grid2 keep">' +
-    '<label class="field"><span>Dia *</span><input name="scheduled_date" type="date" required value="' + v("scheduled_date", todayStr()) + '"></label>' +
-    '<label class="field"><span>Horário *</span><input name="scheduled_time" type="time" required value="' + esc(a ? fmtTime(a.scheduled_time) : "09:00") + '"></label></div>' +
+    '<div class="field"><span>Dia *</span>' +
+    '<input type="hidden" name="scheduled_date" value="' + v("scheduled_date", todayStr()) + '">' +
+    dropdown("form-date", a ? a.scheduled_date : todayStr(), dateOptions(a ? a.scheduled_date : todayStr())) + "</div>" +
+    '<div class="field"><span>Horário *</span>' +
+    '<input type="hidden" name="scheduled_time" value="' + esc(a ? fmtTime(a.scheduled_time) : "09:00") + '">' +
+    dropdown("form-time", a ? fmtTime(a.scheduled_time) : "09:00", timeOptions(a ? fmtTime(a.scheduled_time) : "09:00")) + "</div></div>" +
     '<div class="field"><span>Montador *</span>' +
     '<input type="hidden" name="montador_id" value="' + esc(a ? a.montador_id : ms[0].id) + '">' +
     dropdown("form-montador", a ? a.montador_id : ms[0].id,
@@ -450,8 +482,9 @@ function bindMain() {
       closeDropdowns();
       if (action === "filter-montador") { state.filterMontador = value; render(); return; }
       if (action === "filter-status") { state.filterStatus = value; render(); return; }
-      if (action === "form-montador") {
-        var hidden = document.querySelector('input[name="montador_id"]');
+      if (action === "form-montador" || action === "form-date" || action === "form-time") {
+        var fieldName = action === "form-montador" ? "montador_id" : action === "form-date" ? "scheduled_date" : "scheduled_time";
+        var hidden = document.querySelector('input[name="' + fieldName + '"]');
         if (hidden) hidden.value = value;
         dd.querySelector(".dd-btn span").textContent = b.querySelector("span").textContent;
         dd.querySelectorAll(".dd-opt").forEach(function (o) { o.classList.toggle("selected", o === b); });
