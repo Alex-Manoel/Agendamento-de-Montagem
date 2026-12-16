@@ -124,3 +124,10 @@ nav.mainnav .ico { font-size: 1.15rem; line-height: 1; }
 }
 .team-row { display: grid; grid-template-columns: 1fr; gap: .5rem; }
 @media (min-width: 640px) { .team-row { grid-template-columns: 1.2fr 1fr 1fr; align-items: end; } }
+.assembly.status-reagendar { border-left-color: var(--danger); background: linear-gradient(0deg, var(--danger-soft), var(--surface) 55%); }
+.pill-reagendar { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
+.reason-box { margin-top: .6rem; border: 1px solid var(--warn); background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: .6rem .8rem; font-size: .92rem; }
+.assembly.status-reagendar .reason-box { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.reason-form { margin-top: .8rem; border-top: 1px solid var(--line); padding-top: .8rem; }
+.reason-form p { margin: .3rem 0 .7rem; }
+.reason-error { color: var(--danger); font-weight: 700; font-size: .9rem; margin: 0 0 .7rem !important; }

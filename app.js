@@ -1,8 +1,8 @@
 "use strict";
-/* Agendamento de Montagem — Valdar (v1)
+/* Agendamento de Montagem — Valdar (v3)
    Papéis: admin (vê/gerencia tudo, define cargos), crediario (agenda),
-   montador (vê só a própria agenda, conclui / não consegue),
-   vendedor (sem acesso ao agendamento). Conta nova nasce vendedor. */
+   usuario (o montador: vê só a própria agenda, conclui / não consegue).
+   Conta nova nasce usuario. */
 
 var configured = window.SUPABASE_URL && window.SUPABASE_URL.indexOf("TODO") !== 0 &&
   window.SUPABASE_PUBLISHABLE_KEY && window.SUPABASE_PUBLISHABLE_KEY.indexOf("TODO") !== 0;
@@ -11,11 +11,12 @@ var sb = configured ? window.supabase.createClient(window.SUPABASE_URL, window.S
 var state = {
   user: null, profile: null, profiles: [], assemblies: [],
   tab: "montagens", authMode: "login", authError: "", authInfo: "",
-  filterMontador: "todos", filterStatus: "ativos", editingId: null, busy: false
+  filterMontador: "todos", filterStatus: "ativos", editingId: null, busy: false,
+  reasonForm: null
 };
 
-var ROLE_LABEL = { admin: "ADM", crediario: "Crediário", montador: "Montador", vendedor: "Vendedor" };
-var STATUS_LABEL = { agendada: "Agendada", nao_consegue: "Não consegue ir", concluida: "Concluída", cancelada: "Cancelada" };
+var ROLE_LABEL = { admin: "ADM", crediario: "Crediário", usuario: "Usuário" };
+var STATUS_LABEL = { agendada: "Agendada", nao_consegue: "Não consegue ir", reagendar: "Reagendar", concluida: "Concluída", cancelada: "Cancelada" };
 
 function $(sel, el) { return (el || document).querySelector(sel); }
 function esc(s) {
@@ -43,17 +44,22 @@ function waPhone(phone) {
   return d;
 }
 function profileName(p) { return (p && (p.name || p.email)) || "—"; }
-function montadores() { return state.profiles.filter(function (p) { return p.role === "montador"; }); }
+function normalizeRole(role) {
+  // Compatibilidade: cargos antigos viram "usuario" antes/depois da migração SQL.
+  return (role === "admin" || role === "crediario") ? role : "usuario";
+}
+function normalizeProfile(p) { if (p) p.role = normalizeRole(p.role); return p; }
+function montadores() { return state.profiles.filter(function (p) { return p.role === "usuario"; }); }
 function montadorById(id) { return state.profiles.find(function (p) { return p.id === id; }) || null; }
 function canSchedule() { return state.profile && (state.profile.role === "admin" || state.profile.role === "crediario"); }
 function isAdmin() { return state.profile && state.profile.role === "admin"; }
-function isMontador() { return state.profile && state.profile.role === "montador"; }
+function isUsuario() { return state.profile && state.profile.role === "usuario"; }
 
 /* ---------- dados ---------- */
 async function loadProfile() {
   for (var i = 0; i < 5; i++) {
     var r = await sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle();
-    if (r.data) { state.profile = r.data; return true; }
+    if (r.data) { state.profile = normalizeProfile(r.data); return true; }
     await new Promise(function (res) { setTimeout(res, 600); });
   }
   return false;
@@ -66,7 +72,7 @@ async function loadData() {
   state.assemblies = rs[0].data || [];
   if (rs[1]) {
     if (rs[1].error) throw rs[1].error;
-    state.profiles = rs[1].data || [];
+    state.profiles = (rs[1].data || []).map(normalizeProfile);
   } else {
     state.profiles = [state.profile];
   }
@@ -109,8 +115,8 @@ function viewAuth() {
     '<button class="btn btn-primary btn-block" ' + (state.busy ? "disabled" : "") + ">" +
     (login ? "Entrar" : "Criar conta") + "</button></form>" +
     (login ? '<p><button class="btn btn-block" id="forgot">Esqueci minha senha</button></p>' : "") +
-    '<p class="small muted">Conta nova entra sem acesso ao agendamento. ' +
-    "Peça ao ADM para liberar seu cargo (Crediário ou Montador).</p></div>";
+    '<p class="small muted">Conta nova entra como <b>Usuário</b> (montador) e vê a própria agenda. ' +
+    "Quem agenda é o Crediário.</p></div>";
 }
 
 function bindAuth() {
@@ -158,14 +164,14 @@ function viewProfileBar() {
 }
 
 function tabsForRole() {
-  if (isMontador()) return [["agenda", "🗓️", "Minha agenda"], ["ajustes", "⚙️", "Ajustes"]];
+  if (isUsuario()) return [["agenda", "🗓️", "Minha agenda"], ["ajustes", "⚙️", "Ajustes"]];
   if (canSchedule()) {
     var t = [["montagens", "🗓️", "Montagens"], ["nova", "➕", "Nova"]];
     if (isAdmin()) t.push(["equipe", "👥", "Equipe"]);
     t.push(["ajustes", "⚙️", "Ajustes"]);
     return t;
   }
-  return [["ajustes", "⚙️", "Ajustes"]];
+  return [["agenda", "🗓️", "Minha agenda"], ["ajustes", "⚙️", "Ajustes"]];
 }
 function viewNav() {
   return '<nav class="mainnav">' + tabsForRole().map(function (t) {
@@ -175,15 +181,10 @@ function viewNav() {
 }
 
 function viewTab() {
-  if (state.profile.role === "vendedor" && state.tab !== "ajustes") {
-    return '<div class="card"><h1>Sem acesso ao agendamento</h1>' +
-      '<p class="muted">Sua conta ainda não tem cargo liberado neste site. ' +
-      "Peça ao ADM para te colocar como <b>Crediário</b> (agenda as montagens) ou <b>Montador</b> (vê a própria agenda).</p></div>";
-  }
   if (state.tab === "nova" && canSchedule()) return viewForm();
   if (state.tab === "equipe" && isAdmin()) return viewEquipe();
   if (state.tab === "ajustes") return viewAjustes();
-  if (isMontador()) return viewAgendaMontador();
+  if (isUsuario()) return viewAgendaMontador();
   return viewMontagens();
 }
 
@@ -191,28 +192,29 @@ function viewTab() {
 function filteredAssemblies() {
   return state.assemblies.filter(function (a) {
     if (state.filterMontador !== "todos" && a.montador_id !== state.filterMontador) return false;
-    if (state.filterStatus === "ativos") return a.status === "agendada" || a.status === "nao_consegue";
+    if (state.filterStatus === "ativos") return a.status === "agendada" || a.status === "nao_consegue" || a.status === "reagendar";
     if (state.filterStatus !== "todos") return a.status === state.filterStatus;
     return true;
   });
 }
 function groupLabel(a) {
+  if (a.status === "nao_consegue" || a.status === "reagendar") return "⚠️ Precisa remarcar";
   if (a.status === "concluida" || a.status === "cancelada") return "Concluídas / canceladas";
   if (a.scheduled_date < todayStr()) return "Atrasadas";
   if (a.scheduled_date === todayStr()) return "Hoje";
   if (a.scheduled_date === todayStr(1)) return "Amanhã";
   return "Próximos dias";
 }
-var GROUP_ORDER = ["Atrasadas", "Hoje", "Amanhã", "Próximos dias", "Concluídas / canceladas"];
+var GROUP_ORDER = ["⚠️ Precisa remarcar", "Atrasadas", "Hoje", "Amanhã", "Próximos dias", "Concluídas / canceladas"];
 
 function viewMontagens() {
-  var alerts = state.assemblies.filter(function (a) { return a.status === "nao_consegue"; });
+  var alerts = state.assemblies.filter(function (a) { return a.status === "nao_consegue" || a.status === "reagendar"; });
   var html = "<h1>Montagens</h1><p class=\"muted small\">Quem agenda é o Crediário. " +
     "Montador que não consegue ir aparece em alerta aqui pra remarcar.</p>";
   if (alerts.length) {
     html += '<div class="alert-banner">⚠️ ' + alerts.length +
       (alerts.length === 1 ? " montagem precisa" : " montagens precisam") +
-      " de remarcação (montador não consegue ir).</div>";
+      " de remarcação (não consegue ir / devolvida pra reagendar).</div>";
   }
   html += '<div class="filters">' +
     '<select id="f-montador"><option value="todos">Todos os montadores</option>' +
@@ -220,7 +222,7 @@ function viewMontagens() {
       return '<option value="' + m.id + '"' + (state.filterMontador === m.id ? " selected" : "") + ">" + esc(profileName(m)) + "</option>";
     }).join("") + "</select>" +
     '<select id="f-status">' +
-    [["ativos", "Ativas (agendadas + alertas)"], ["agendada", "Agendadas"], ["nao_consegue", "Não consegue ir"],
+    [["ativos", "Ativas (agendadas + alertas)"], ["agendada", "Agendadas"], ["nao_consegue", "Não consegue ir"], ["reagendar", "Reagendar"],
      ["concluida", "Concluídas"], ["cancelada", "Canceladas"], ["todos", "Todas"]].map(function (o) {
       return '<option value="' + o[0] + '"' + (state.filterStatus === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
     }).join("") + "</select></div>";
@@ -247,6 +249,9 @@ function cardAssembly(a, staffView) {
     (a.client_phone ? '<div class="meta">📱 ' + esc(a.client_phone) + "</div>" : "") +
     (staffView ? '<div class="meta">👷 Montador: <b>' + esc(m ? profileName(m) : "—") + "</b></div>" : "") +
     (a.observation ? '<div class="meta">📝 ' + esc(a.observation) + "</div>" : "") +
+    ((a.status === "nao_consegue" || a.status === "reagendar") && a.status_reason
+      ? '<div class="reason-box">⚠️ <b>' + (a.status === "reagendar" ? "Justificativa do cancelamento da conclusão" : "Justificativa do montador") +
+        ":</b> " + esc(a.status_reason) + "</div>" : "") +
     '<div class="row" style="margin-top:.8rem">';
   if (a.client_phone) {
     html += '<a class="btn btn-wa grow" target="_blank" rel="noopener" href="https://wa.me/' +
@@ -255,7 +260,7 @@ function cardAssembly(a, staffView) {
   html += '<a class="btn grow" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' +
     encodeURIComponent(a.address) + '">Mapa</a>';
   if (staffView) {
-    if (m && m.phone && a.status !== "concluida" && a.status !== "cancelada") {
+    if (m && m.phone && a.status !== "concluida" && a.status !== "cancelada" && a.status !== "reagendar") {
       html += '<a class="btn btn-wa grow" target="_blank" rel="noopener" href="https://wa.me/' +
         waPhone(m.phone) + "?text=" + encodeURIComponent(msgMontador(a, m)) + '">Enviar pro montador</a>';
     }
@@ -263,7 +268,7 @@ function cardAssembly(a, staffView) {
     if (a.status !== "cancelada" && a.status !== "concluida") {
       html += '<button class="btn btn-danger grow" data-action="cancel" data-id="' + a.id + '">Cancelar</button>';
     }
-    if (a.status === "nao_consegue") {
+    if (a.status === "nao_consegue" || a.status === "reagendar") {
       html += '<button class="btn btn-ok grow" data-action="reactivate" data-id="' + a.id + '">Voltar p/ agendada</button>';
     }
   } else if (a.status === "agendada" || a.status === "nao_consegue") {
@@ -271,8 +276,26 @@ function cardAssembly(a, staffView) {
     if (a.status === "agendada") {
       html += '<button class="btn btn-warn grow" data-action="cant" data-id="' + a.id + '">Não vou conseguir</button>';
     }
+  } else if (a.status === "concluida") {
+    html += '<button class="btn btn-warn grow" data-action="undo-done" data-id="' + a.id + '">Cancelar conclusão</button>';
   }
-  return html + "</div></article>";
+  html += "</div>";
+  if (!staffView && state.reasonForm && state.reasonForm.id === a.id) {
+    var late = state.reasonForm.kind === "undo-late";
+    html += '<div class="reason-form">' +
+      "<b>" + (late ? "Cancelar a conclusão desta montagem?" : "Não vou conseguir ir") + "</b>" +
+      '<p class="small muted">' + (late
+        ? "O dia desta montagem já passou. Ela volta pro Crediário como <b>Reagendar</b>. Explique o motivo:"
+        : "A loja vai ser avisada pra remarcar. Explique o motivo:") + "</p>" +
+      '<label class="field"><span>Justificativa *</span>' +
+      '<textarea data-reason-input="' + a.id + '" rows="2" placeholder="Ex.: ' +
+      (late ? "marquei concluído sem querer, faltou uma peça" : "cliente não estava em casa") + '"></textarea></label>' +
+      '<p class="reason-error hidden" data-reason-error="' + a.id + '">A justificativa é obrigatória.</p>' +
+      '<div class="row"><button class="btn btn-primary grow" data-action="reason-confirm" data-id="' + a.id + '">' +
+      (late ? "Confirmar e devolver pra reagendar" : "Confirmar e avisar a loja") + "</button>" +
+      '<button class="btn grow" data-action="reason-cancel" data-id="' + a.id + '">Voltar</button></div></div>';
+  }
+  return html + "</article>";
 }
 
 function msgMontador(a, m) {
@@ -291,7 +314,7 @@ function viewForm() {
   var ms = montadores();
   if (!ms.length) {
     return '<div class="card"><h1>Nova montagem</h1><p class="muted">Ainda não há nenhum montador cadastrado. ' +
-      "O montador precisa criar a conta neste site e o ADM liberar o cargo <b>Montador</b> na aba Equipe.</p></div>";
+      "O montador precisa criar a conta neste site (entra como <b>Usuário</b>) para aparecer aqui.</p></div>";
   }
   function v(field, def) { return esc(a ? (a[field] || "") : (def || "")); }
   return "<h1>" + (a ? "Editar / remarcar montagem" : "Nova montagem") + "</h1>" +
@@ -308,7 +331,11 @@ function viewForm() {
       return '<option value="' + m.id + '"' + (a && a.montador_id === m.id ? " selected" : "") + ">" + esc(profileName(m)) + "</option>";
     }).join("") + "</select></label>" +
     '<label class="field"><span>Observação</span><textarea name="observation" rows="2" placeholder="Ex.: só à tarde, casa de esquina, levar parafusadeira">' + v("observation") + "</textarea></label>" +
-    (a && a.status === "nao_consegue" ? '<div class="notice">Este montador avisou que não consegue ir. Troque o dia/horário ou o montador e salve — volta para <b>Agendada</b>.</div>' : "") +
+    (a && (a.status === "nao_consegue" || a.status === "reagendar")
+      ? '<div class="notice">' + (a.status === "reagendar"
+          ? "Esta montagem foi devolvida pra reagendar" : "Este montador avisou que não consegue ir") +
+        (a.status_reason ? ": <b>" + esc(a.status_reason) + "</b>" : "") +
+        ". Troque o dia/horário ou o montador e salve — volta para <b>Agendada</b>.</div>" : "") +
     '<button class="btn btn-primary btn-block" ' + (state.busy ? "disabled" : "") + ">" +
     (a ? "Salvar alterações" : "Agendar montagem") + "</button>" +
     (a ? '<p><button type="button" class="btn btn-block" data-action="cancel-edit">Voltar sem salvar</button></p>' : "") +
@@ -320,10 +347,10 @@ function viewAgendaMontador() {
   var mine = state.assemblies; // RLS já entrega só as dele
   var html = "<h1>Minha agenda</h1><p class=\"muted small\">Suas montagens, em ordem de dia e horário.</p>";
   var groups = [
-    ["Hoje", mine.filter(function (a) { return a.scheduled_date === todayStr() && a.status !== "concluida" && a.status !== "cancelada"; })],
-    ["Amanhã", mine.filter(function (a) { return a.scheduled_date === todayStr(1) && a.status !== "concluida" && a.status !== "cancelada"; })],
-    ["Semana / próximos dias", mine.filter(function (a) { return a.scheduled_date > todayStr(1) && a.status !== "concluida" && a.status !== "cancelada"; })],
-    ["Atrasadas", mine.filter(function (a) { return a.scheduled_date < todayStr() && a.status !== "concluida" && a.status !== "cancelada"; })],
+    ["Hoje", mine.filter(function (a) { return a.scheduled_date === todayStr() && a.status !== "concluida" && a.status !== "cancelada" && a.status !== "reagendar"; })],
+    ["Amanhã", mine.filter(function (a) { return a.scheduled_date === todayStr(1) && a.status !== "concluida" && a.status !== "cancelada" && a.status !== "reagendar"; })],
+    ["Semana / próximos dias", mine.filter(function (a) { return a.scheduled_date > todayStr(1) && a.status !== "concluida" && a.status !== "cancelada" && a.status !== "reagendar"; })],
+    ["Atrasadas", mine.filter(function (a) { return a.scheduled_date < todayStr() && a.status !== "concluida" && a.status !== "cancelada" && a.status !== "reagendar"; })],
     ["Concluídas", mine.filter(function (a) { return a.status === "concluida"; }).slice(-10).reverse()]
   ];
   var any = false;
@@ -333,21 +360,30 @@ function viewAgendaMontador() {
     html += "<h2>" + g[0] + ' <span class="muted small">(' + g[1].length + ")</span></h2>" +
       g[1].map(function (a) { return cardAssembly(a, false); }).join("");
   });
+  var devolvidas = mine.filter(function (a) { return a.status === "reagendar"; });
+  if (devolvidas.length) {
+    any = true;
+    html += "<h2>Devolvidas p/ reagendar <span class=\"muted small\">(" + devolvidas.length + ")</span></h2>" +
+      '<p class="small muted">Estas voltaram pro Crediário remarcar e saíram da sua agenda ativa.</p>' +
+      devolvidas.map(function (a) { return cardAssembly(a, false); }).join("");
+  }
   if (!any) html += '<div class="card empty">Nenhuma montagem agendada pra você. 🎉</div>';
   return html;
 }
 
 /* ---------- equipe (ADM) ---------- */
 function viewEquipe() {
+  var team = state.profiles.filter(function (p) { return p.role !== "admin"; });
   return "<h1>Equipe</h1><p class=\"muted small\">Defina o cargo de cada pessoa e o telefone (WhatsApp) dos montadores, " +
-    "para o botão “Enviar pro montador” funcionar. Conta nova nasce <b>Vendedor</b> (sem acesso).</p>" +
-    state.profiles.map(function (p) {
+    "para o botão “Enviar pro montador” funcionar. Conta nova nasce <b>Usuário</b> (montador).</p>" +
+    (!team.length ? '<div class="card empty">Nenhuma outra conta ainda. Peça pro crediário e pros montadores criarem a conta neste site.</div>' : "") +
+    team.map(function (p) {
       var isSelf = p.id === state.profile.id;
       return '<div class="card"><div class="team-row"><div><b>' + esc(profileName(p)) + "</b>" +
         '<div class="muted small">' + esc(p.email || "") + (isSelf ? " (você)" : "") + "</div></div>" +
         '<label class="field" style="margin:0"><span>Cargo</span><select data-role-for="' + p.id + '"' +
-        (isSelf ? " disabled" : "") + ">" +
-        ["crediario", "montador", "vendedor"].concat(isSelf ? ["admin"] : []).map(function (r) {
+        ">" +
+        ["crediario", "usuario"].map(function (r) {
           return '<option value="' + r + '"' + (p.role === r ? " selected" : "") + ">" + ROLE_LABEL[r] + "</option>";
         }).join("") + "</select></label>" +
         '<label class="field" style="margin:0"><span>Telefone (WhatsApp)</span>' +
@@ -399,7 +435,7 @@ function bindMain() {
     try {
       if (state.editingId) {
         var cur = state.assemblies.find(function (x) { return x.id === state.editingId; });
-        if (cur && cur.status === "nao_consegue") payload.status = "agendada";
+        if (cur && (cur.status === "nao_consegue" || cur.status === "reagendar")) { payload.status = "agendada"; payload.status_reason = null; }
         var r = await sb.from("assemblies").update(payload).eq("id", state.editingId);
         if (r.error) throw r.error;
         toast("Montagem atualizada ✔");
@@ -424,19 +460,48 @@ function bindMain() {
         if (act === "cancel-edit") { state.editingId = null; state.tab = "montagens"; render(); return; }
         if (act === "cancel") {
           if (!confirm("Cancelar esta montagem?")) return;
-          var r = await sb.from("assemblies").update({ status: "cancelada" }).eq("id", id);
+          var r = await sb.from("assemblies").update({ status: "cancelada", status_reason: null }).eq("id", id);
           if (r.error) throw r.error; toast("Montagem cancelada.");
         } else if (act === "reactivate") {
-          var r2 = await sb.from("assemblies").update({ status: "agendada" }).eq("id", id);
+          var r2 = await sb.from("assemblies").update({ status: "agendada", status_reason: null }).eq("id", id);
           if (r2.error) throw r2.error; toast("Montagem voltou para Agendada.");
         } else if (act === "done") {
           if (!confirm("Marcar esta montagem como concluída?")) return;
-          var r3 = await sb.from("assemblies").update({ status: "concluida", completed_at: new Date().toISOString() }).eq("id", id);
+          var r3 = await sb.from("assemblies").update({ status: "concluida", completed_at: new Date().toISOString(), status_reason: null }).eq("id", id);
           if (r3.error) throw r3.error; toast("Montagem concluída ✔ Obrigado!");
         } else if (act === "cant") {
-          if (!confirm("Avisar a loja que você não consegue ir nesta montagem?")) return;
-          var r4 = await sb.from("assemblies").update({ status: "nao_consegue" }).eq("id", id);
-          if (r4.error) throw r4.error; toast("Loja avisada. Eles vão remarcar.");
+          state.reasonForm = { id: id, kind: "cant" }; render();
+          var ta = document.querySelector('[data-reason-input="' + id + '"]'); if (ta) ta.focus();
+          return;
+        } else if (act === "undo-done") {
+          var cur2 = state.assemblies.find(function (x) { return x.id === id; });
+          if (cur2 && cur2.scheduled_date < todayStr()) {
+            state.reasonForm = { id: id, kind: "undo-late" }; render();
+            var ta2 = document.querySelector('[data-reason-input="' + id + '"]'); if (ta2) ta2.focus();
+            return;
+          }
+          if (!confirm("Cancelar a conclusão? A montagem volta pra sua agenda.")) return;
+          var r5 = await sb.from("assemblies").update({ status: "agendada", completed_at: null, status_reason: null }).eq("id", id);
+          if (r5.error) throw r5.error; toast("Conclusão cancelada. Montagem de volta na agenda.");
+        } else if (act === "reason-cancel") {
+          state.reasonForm = null; render(); return;
+        } else if (act === "reason-confirm") {
+          var input = document.querySelector('[data-reason-input="' + id + '"]');
+          var reason = input ? input.value.trim() : "";
+          if (!reason) {
+            var err = document.querySelector('[data-reason-error="' + id + '"]');
+            if (err) err.classList.remove("hidden");
+            if (input) input.focus();
+            return;
+          }
+          var kind = state.reasonForm && state.reasonForm.kind;
+          var upd = kind === "undo-late"
+            ? { status: "reagendar", status_reason: reason, completed_at: null }
+            : { status: "nao_consegue", status_reason: reason };
+          var r6 = await sb.from("assemblies").update(upd).eq("id", id);
+          if (r6.error) throw r6.error;
+          state.reasonForm = null;
+          toast(kind === "undo-late" ? "Devolvida pro Crediário reagendar." : "Loja avisada. Eles vão remarcar.");
         }
         await loadData(); render();
       } catch (e) { toast("Erro: " + (e.message || e)); }
@@ -489,7 +554,7 @@ async function boot() {
       render();
       var ok = await loadProfile();
       if (!ok) { toast("Perfil não encontrado. Fale com o ADM."); render(); return; }
-      state.tab = isMontador() ? "agenda" : (canSchedule() ? "montagens" : "ajustes");
+      state.tab = canSchedule() ? "montagens" : "agenda";
       await refresh();
     } else {
       render();

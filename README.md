@@ -9,12 +9,13 @@ hospedável no GitHub Pages, dados e login no Supabase (plano gratuito).
 - **Crediário agenda**: cria a montagem (cliente, telefone, endereço, o que montar,
   dia, horário, observação), escolhe um dos montadores e pode enviar os dados
   prontos pro WhatsApp do montador com um toque.
-- **Montador** (2): entra com o login dele e vê só a própria agenda
+- **Usuário** (os 2 montadores): entra com o login dele e vê só a própria agenda
   (Hoje / Amanhã / Semana), com WhatsApp do cliente, Mapa, **Não vou conseguir**
   (avisa a loja, que remarca) e **Concluído**.
 - **ADM** (Alex): vê tudo, remarca/troca montador, define cargos e telefones na aba Equipe.
-- **Vendedor**: sem acesso ao agendamento. Conta nova nasce Vendedor;
-  o ADM libera Crediário/Montador na aba Equipe.
+- Conta nova nasce **Usuário** (montador) e já vê a própria agenda;
+  o ADM promove a Crediário na aba Equipe quando precisar. A conta ADM
+  não aparece na lista da Equipe.
 - A primeira conta criada no projeto vira ADM automaticamente.
 
 Login v1: e-mail + senha (sem Google, pra manter simples). Esqueci minha senha
@@ -41,7 +42,7 @@ manda link por e-mail. Em Ajustes dá pra trocar nome, telefone e senha.
    ativar Pages (Settings > Pages > branch `main`). Endereço final:
    `https://alex-manoel.github.io/agendamento-montagem/`
 6. **Primeiro acesso**: Alex cria a conta primeiro (vira ADM), depois crediário e
-   os 2 montadores criam as deles; Alex libera os cargos e cadastra os telefones
+   os 2 montadores criam as deles; Alex ajusta os cargos (Crediário/Usuário) e cadastra os telefones
    dos montadores na aba Equipe.
 
 Segurança: a publishable key pode ficar no site (o RLS protege os dados).
