@@ -530,6 +530,16 @@ function compressImage(file) {
   });
 }
 
+
+async function deletePhoto(a) {
+  if (!a || !a.photo_url) return;
+  var marker = "/montagens/";
+  var idx = a.photo_url.indexOf(marker);
+  if (idx === -1) return;
+  var path = decodeURIComponent(a.photo_url.slice(idx + marker.length));
+  await sb.storage.from("montagens").remove([path]);
+}
+
 /* ---------- ações ---------- */
 function bindMain() {
   document.querySelectorAll("[data-tab]").forEach(function (b) {
@@ -667,7 +677,8 @@ function bindMain() {
             return;
           }
           if (!confirm("Cancelar a conclusão? A montagem volta pra sua agenda.")) return;
-          var r5 = await sb.from("assemblies").update({ status: "agendada", completed_at: null, status_reason: null }).eq("id", id);
+          await deletePhoto(cur2);
+          var r5 = await sb.from("assemblies").update({ status: "agendada", completed_at: null, status_reason: null, photo_url: null }).eq("id", id);
           if (r5.error) throw r5.error; toast("Conclusão cancelada. Montagem de volta na agenda.");
         } else if (act === "reason-cancel") {
           state.reasonForm = null; render(); return;
@@ -682,8 +693,11 @@ function bindMain() {
           }
           var kind = state.reasonForm && state.reasonForm.kind;
           var upd = kind === "undo-late"
-            ? { status: "reagendar", status_reason: reason, completed_at: null }
+            ? { status: "reagendar", status_reason: reason, completed_at: null, photo_url: null }
             : { status: "nao_consegue", status_reason: reason };
+          if (kind === "undo-late") {
+            await deletePhoto(state.assemblies.find(function (x) { return x.id === id; }));
+          }
           var r6 = await sb.from("assemblies").update(upd).eq("id", id);
           if (r6.error) throw r6.error;
           state.reasonForm = null;
