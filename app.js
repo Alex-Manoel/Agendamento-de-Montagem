@@ -162,8 +162,8 @@ function viewProfileBar() {
     '<div class="profile-left"><div class="avatar">' + esc(name.charAt(0).toUpperCase()) + "</div>" +
     '<div><div class="who">' + esc(name) + '</div><div class="sub">' +
     esc(ROLE_LABEL[p.role] || p.role) + " · Valdar Rondon - PR</div></div></div>" +
-    '<div class="brand-center"><img src="./favicon.svg" alt="">Agendamento de Montagem</div>' +
-    '<button class="btn" data-action="logout">Sair</button></div></header>';
+    '<div class="profile-right"><div class="brand-center"><img src="./favicon.svg" alt="">Agendamento de Montagem</div>' +
+    '<button class="btn" data-action="logout">Sair</button></div></div></header>';
 }
 
 function tabsForRole() {
@@ -211,6 +211,25 @@ function groupLabel(a) {
 }
 var GROUP_ORDER = ["⚠️ Precisa remarcar", "Atrasadas", "Hoje", "Amanhã", "Próximos dias", "Concluídas / canceladas"];
 
+
+/* ---------- menu de opções personalizado (sem select nativo) ---------- */
+function dropdown(action, currentValue, options, extra) {
+  var cur = options.find(function (o) { return String(o[0]) === String(currentValue); }) || options[0];
+  return '<div class="dd">' +
+    '<button type="button" class="dd-btn" data-dd-toggle aria-haspopup="listbox">' +
+    '<span>' + esc(cur ? cur[1] : "") + '</span><span class="dd-arrow">▾</span></button>' +
+    '<div class="dd-menu hidden" role="listbox">' +
+    options.map(function (o) {
+      var sel = String(o[0]) === String(currentValue);
+      return '<button type="button" class="dd-opt' + (sel ? " selected" : "") + '" role="option" ' +
+        'data-dd-opt data-dd-action="' + action + '" data-dd-value="' + esc(o[0]) + '" ' + (extra || "") + '>' +
+        '<span>' + esc(o[1]) + '</span>' + (sel ? '<span class="dd-check">✔</span>' : "") + '</button>';
+    }).join("") + '</div></div>';
+}
+function closeDropdowns(except) {
+  document.querySelectorAll(".dd-menu").forEach(function (m) { if (m !== except) m.classList.add("hidden"); });
+}
+
 function viewMontagens() {
   var alerts = state.assemblies.filter(function (a) { return a.status === "nao_consegue" || a.status === "reagendar"; });
   var html = "<h1>Montagens</h1><p class=\"muted small\">Quem agenda é o Crediário. " +
@@ -221,15 +240,12 @@ function viewMontagens() {
       " de remarcação (não consegue ir / devolvida pra reagendar).</div>";
   }
   html += '<div class="filters">' +
-    '<select id="f-montador"><option value="todos">Todos os montadores</option>' +
-    montadores().map(function (m) {
-      return '<option value="' + m.id + '"' + (state.filterMontador === m.id ? " selected" : "") + ">" + esc(profileName(m)) + "</option>";
-    }).join("") + "</select>" +
-    '<select id="f-status">' +
-    [["ativos", "Ativas (agendadas + alertas)"], ["agendada", "Agendadas"], ["nao_consegue", "Não consegue ir"], ["reagendar", "Reagendar"],
-     ["concluida", "Concluídas"], ["cancelada", "Canceladas"], ["todos", "Todas"]].map(function (o) {
-      return '<option value="' + o[0] + '"' + (state.filterStatus === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
-    }).join("") + "</select></div>";
+    dropdown("filter-montador", state.filterMontador,
+      [["todos", "Todos os montadores"]].concat(montadores().map(function (m) { return [m.id, profileName(m)]; }))) +
+    dropdown("filter-status", state.filterStatus,
+      [["ativos", "Ativas (agendadas + alertas)"], ["agendada", "Agendadas"], ["nao_consegue", "Não consegue ir"], ["reagendar", "Reagendar"],
+       ["concluida", "Concluídas"], ["cancelada", "Canceladas"], ["todos", "Todas"]]) +
+    "</div>";
   var list = filteredAssemblies();
   if (!list.length) return html + '<div class="card empty">Nenhuma montagem aqui.<br>Toque em <b>Nova</b> para agendar.</div>';
   GROUP_ORDER.forEach(function (g) {
@@ -330,10 +346,10 @@ function viewForm() {
     '<div class="grid2 keep">' +
     '<label class="field"><span>Dia *</span><input name="scheduled_date" type="date" required value="' + v("scheduled_date", todayStr()) + '"></label>' +
     '<label class="field"><span>Horário *</span><input name="scheduled_time" type="time" required value="' + esc(a ? fmtTime(a.scheduled_time) : "09:00") + '"></label></div>' +
-    '<label class="field"><span>Montador *</span><select name="montador_id" required>' +
-    ms.map(function (m) {
-      return '<option value="' + m.id + '"' + (a && a.montador_id === m.id ? " selected" : "") + ">" + esc(profileName(m)) + "</option>";
-    }).join("") + "</select></label>" +
+    '<div class="field"><span>Montador *</span>' +
+    '<input type="hidden" name="montador_id" value="' + esc(a ? a.montador_id : ms[0].id) + '">' +
+    dropdown("form-montador", a ? a.montador_id : ms[0].id,
+      ms.map(function (m) { return [m.id, profileName(m)]; })) + "</div>" +
     '<label class="field"><span>Observação</span><textarea name="observation" rows="2" placeholder="Ex.: só à tarde, casa de esquina, levar parafusadeira">' + v("observation") + "</textarea></label>" +
     (a && (a.status === "nao_consegue" || a.status === "reagendar")
       ? '<div class="notice">' + (a.status === "reagendar"
@@ -385,11 +401,10 @@ function viewEquipe() {
       var isSelf = p.id === state.profile.id;
       return '<div class="card"><div class="team-row"><div><b>' + esc(profileName(p)) + "</b>" +
         '<div class="muted small">' + esc(p.email || "") + (isSelf ? " (você)" : "") + "</div></div>" +
-        '<label class="field" style="margin:0"><span>Cargo</span><select data-role-for="' + p.id + '"' +
-        ">" +
-        ["crediario", "montador", "usuario"].map(function (r) {
-          return '<option value="' + r + '"' + (p.role === r ? " selected" : "") + ">" + ROLE_LABEL[r] + "</option>";
-        }).join("") + "</select></label>" +
+        '<div class="field" style="margin:0"><span>Cargo</span>' +
+        dropdown("role", p.role,
+          ["crediario", "montador", "usuario"].map(function (r) { return [r, ROLE_LABEL[r]]; }),
+          'data-role-for="' + p.id + '"') + "</div>" +
         '<label class="field" style="margin:0"><span>Telefone (WhatsApp)</span>' +
         '<input data-phone-for="' + p.id + '" inputmode="tel" placeholder="(44) 99999-9999" value="' + esc(p.phone || "") + '"></label>' +
         '<button class="btn btn-danger btn-block" data-delete-profile="' + p.id + '" data-delete-name="' + esc(profileName(p)) + '">🗑️ Excluir perfil</button>' +
@@ -418,9 +433,38 @@ function bindMain() {
   var logout = $('[data-action="logout"]');
   if (logout) logout.onclick = async function () { await sb.auth.signOut(); };
 
-  var fm = $("#f-montador"), fs = $("#f-status");
-  if (fm) fm.onchange = function () { state.filterMontador = fm.value; render(); };
-  if (fs) fs.onchange = function () { state.filterStatus = fs.value; render(); };
+  document.querySelectorAll("[data-dd-toggle]").forEach(function (b) {
+    b.onclick = function (ev) {
+      ev.stopPropagation();
+      var menu = b.parentElement.querySelector(".dd-menu");
+      var wasHidden = menu.classList.contains("hidden");
+      closeDropdowns();
+      if (wasHidden) menu.classList.remove("hidden");
+    };
+  });
+  document.querySelectorAll("[data-dd-opt]").forEach(function (b) {
+    b.onclick = async function (ev) {
+      ev.stopPropagation();
+      var action = b.dataset.ddAction, value = b.dataset.ddValue;
+      var dd = b.closest(".dd");
+      closeDropdowns();
+      if (action === "filter-montador") { state.filterMontador = value; render(); return; }
+      if (action === "filter-status") { state.filterStatus = value; render(); return; }
+      if (action === "form-montador") {
+        var hidden = document.querySelector('input[name="montador_id"]');
+        if (hidden) hidden.value = value;
+        dd.querySelector(".dd-btn span").textContent = b.querySelector("span").textContent;
+        dd.querySelectorAll(".dd-opt").forEach(function (o) { o.classList.toggle("selected", o === b); });
+        return;
+      }
+      if (action === "role") {
+        var r = await sb.from("profiles").update({ role: value }).eq("id", b.dataset.roleFor);
+        if (r.error) { toast("Erro: " + r.error.message); } else { toast("Cargo atualizado ✔"); }
+        await loadData(); render();
+      }
+    };
+  });
+  document.onclick = function () { closeDropdowns(); };
 
   var form = $("#assembly-form");
   if (form) form.onsubmit = async function (ev) {
@@ -513,13 +557,6 @@ function bindMain() {
     };
   });
 
-  document.querySelectorAll("[data-role-for]").forEach(function (sel) {
-    sel.onchange = async function () {
-      var r = await sb.from("profiles").update({ role: sel.value }).eq("id", sel.dataset.roleFor);
-      if (r.error) { toast("Erro: " + r.error.message); } else { toast("Cargo atualizado ✔"); }
-      await loadData(); render();
-    };
-  });
   document.querySelectorAll("[data-phone-for]").forEach(function (inp) {
     inp.onchange = async function () {
       var r = await sb.from("profiles").update({ phone: inp.value.trim() || null }).eq("id", inp.dataset.phoneFor);
@@ -565,7 +602,14 @@ async function boot() {
   render();
   if (!configured) return;
   sb.auth.onAuthStateChange(async function (_event, session) {
-    state.user = session ? session.user : null;
+    var newUser = session ? session.user : null;
+    // Voltar pra aba do navegador renova o token: se é o mesmo usuário
+    // já carregado, não recarrega nada (mantém aba, rolagem e formulários).
+    if (newUser && state.user && newUser.id === state.user.id && state.profile) {
+      state.user = newUser;
+      return;
+    }
+    state.user = newUser;
     state.profile = null; state.profiles = []; state.assemblies = [];
     if (state.user) {
       render();

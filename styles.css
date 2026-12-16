@@ -190,3 +190,32 @@ nav.mainnav button.active { background:linear-gradient(180deg,#2c2c33,#222228); 
 .toast { background:#26262c; border-color:#4a4a55; font-weight:600; }
 .filters select { border-radius:999px; }
 .team-row .btn-danger { align-self:end; }
+
+/* ===== v6: menu de opções personalizado + topo nos cantos ===== */
+.field { display:block; margin-bottom:.9rem; }
+.field > span { display:block; font-size:.8rem; font-weight:600; text-transform:uppercase;
+  letter-spacing:.06em; color:#b9b9c4; margin-bottom:.3rem; }
+.dd { position:relative; }
+.dd-btn { width:100%; min-height:2.9rem; display:flex; align-items:center; justify-content:space-between;
+  gap:.6rem; padding:.7rem .9rem; border-radius:12px; border:1.5px solid #33333b;
+  background:#0e0e10; color:var(--ink); font-weight:600; text-align:left;
+  transition:border-color .15s, box-shadow .15s; }
+.dd-btn:hover { border-color:var(--line-strong); }
+.dd-btn:focus-visible { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+.dd-arrow { color:var(--muted); font-size:.85rem; flex:none; }
+.dd-menu { position:absolute; top:calc(100% + .4rem); left:0; right:0; z-index:60;
+  background:linear-gradient(180deg,#232329,#19191d); border:1.5px solid #45454f;
+  border-radius:14px; padding:.35rem; box-shadow:0 18px 44px rgba(0,0,0,.65);
+  max-height:16rem; overflow:auto; animation:dd-in .14s ease-out; }
+@keyframes dd-in { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
+.dd-opt { width:100%; display:flex; align-items:center; justify-content:space-between; gap:.6rem;
+  padding:.75rem .85rem; border:0; border-radius:10px; background:transparent;
+  color:var(--ink); font-weight:600; text-align:left; }
+.dd-opt:hover { background:#2e2e36; }
+.dd-opt.selected { background:var(--accent-soft); color:#7ee2a3; }
+.dd-check { color:var(--accent); font-weight:800; flex:none; }
+.filters .dd { flex:1 1 160px; }
+.filters .dd-btn { border-radius:999px; padding-left:1.05rem; }
+.profilebar-inner { max-width:none; grid-template-columns:minmax(0,1fr) auto; padding:.55rem 1.1rem; }
+.profile-right { display:flex; align-items:center; gap:1rem; justify-self:end; }
+@media (max-width:719px) { .profilebar-inner { padding:.55rem .8rem; } }
