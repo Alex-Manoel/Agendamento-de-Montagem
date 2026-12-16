@@ -15,7 +15,7 @@ var state = {
   reasonForm: null
 };
 
-var ROLE_LABEL = { admin: "ADM", crediario: "Crediário", usuario: "Usuário" };
+var ROLE_LABEL = { admin: "ADM", crediario: "Crediário", montador: "Montador", usuario: "Usuário" };
 var STATUS_LABEL = { agendada: "Agendada", nao_consegue: "Não consegue ir", reagendar: "Reagendar", concluida: "Concluída", cancelada: "Cancelada" };
 
 function $(sel, el) { return (el || document).querySelector(sel); }
@@ -46,14 +46,15 @@ function waPhone(phone) {
 function profileName(p) { return (p && (p.name || p.email)) || "—"; }
 function normalizeRole(role) {
   // Compatibilidade: cargos antigos viram "usuario" antes/depois da migração SQL.
-  return (role === "admin" || role === "crediario") ? role : "usuario";
+  return (role === "admin" || role === "crediario" || role === "montador") ? role : "usuario";
 }
 function normalizeProfile(p) { if (p) p.role = normalizeRole(p.role); return p; }
-function montadores() { return state.profiles.filter(function (p) { return p.role === "usuario"; }); }
+function montadores() { return state.profiles.filter(function (p) { return p.role === "montador"; }); }
 function montadorById(id) { return state.profiles.find(function (p) { return p.id === id; }) || null; }
 function canSchedule() { return state.profile && (state.profile.role === "admin" || state.profile.role === "crediario"); }
 function isAdmin() { return state.profile && state.profile.role === "admin"; }
 function isUsuario() { return state.profile && state.profile.role === "usuario"; }
+function isMontador() { return state.profile && state.profile.role === "montador"; }
 
 /* ---------- dados ---------- */
 async function loadProfile() {
@@ -109,13 +110,13 @@ function viewAuth() {
     '<button data-auth-mode="signup" class="' + (!login ? "active" : "") + '">Criar conta</button></div>' +
     '<form id="auth-form">' +
     (login ? "" : '<label class="field"><span>Seu nome</span><input name="name" autocomplete="name" required></label>') +
-    '<label class="field"><span>E-mail</span><input name="email" type="email" autocomplete="email" required></label>' +
+    '<label class="field"><span>Usuário ou e-mail</span><input name="email" type="text" autocomplete="username" autocapitalize="none" required placeholder="Ex.: alex"></label>' +
     '<label class="field"><span>Senha</span><input name="password" type="password" autocomplete="' +
     (login ? "current-password" : "new-password") + '" minlength="6" required></label>' +
     '<button class="btn btn-primary btn-block" ' + (state.busy ? "disabled" : "") + ">" +
     (login ? "Entrar" : "Criar conta") + "</button></form>" +
     (login ? '<p><button class="btn btn-block" id="forgot">Esqueci minha senha</button></p>' : "") +
-    '<p class="small muted">Conta nova entra como <b>Usuário</b> (montador) e vê a própria agenda. ' +
+    '<p class="small muted">Conta nova entra como <b>Usuário</b> e o ADM libera o cargo (Crediário ou Montador). ' +
     "Quem agenda é o Crediário.</p></div>";
 }
 
@@ -128,19 +129,21 @@ function bindAuth() {
     var fd = new FormData(ev.target);
     state.busy = true; state.authError = ""; render();
     try {
+      var loginId = String(fd.get("email") || "").trim().toLowerCase();
+      if (loginId && loginId.indexOf("@") === -1) loginId = loginId + "@valdar.local";
       if (state.authMode === "signup") {
         var r = await sb.auth.signUp({
-          email: fd.get("email"), password: fd.get("password"),
+          email: loginId, password: fd.get("password"),
           options: { data: { name: fd.get("name") } }
         });
         if (r.error) throw r.error;
         if (!r.data.session) state.authInfo = "Conta criada! Confirme pelo link enviado ao seu e-mail e depois entre.";
       } else {
-        var r2 = await sb.auth.signInWithPassword({ email: fd.get("email"), password: fd.get("password") });
+        var r2 = await sb.auth.signInWithPassword({ email: loginId, password: fd.get("password") });
         if (r2.error) throw r2.error;
       }
     } catch (e) {
-      state.authError = /invalid login/i.test(e.message || "") ? "E-mail ou senha incorretos." : (e.message || "Erro ao entrar.");
+      state.authError = /invalid login/i.test(e.message || "") ? "Usuário ou senha incorretos." : (e.message || "Erro ao entrar.");
     }
     state.busy = false; render();
   };
@@ -164,7 +167,7 @@ function viewProfileBar() {
 }
 
 function tabsForRole() {
-  if (isUsuario()) return [["agenda", "🗓️", "Minha agenda"], ["ajustes", "⚙️", "Ajustes"]];
+  if (isMontador() || isUsuario()) return [["agenda", "🗓️", "Minha agenda"], ["ajustes", "⚙️", "Ajustes"]];
   if (canSchedule()) {
     var t = [["montagens", "🗓️", "Montagens"], ["nova", "➕", "Nova"]];
     if (isAdmin()) t.push(["equipe", "👥", "Equipe"]);
@@ -184,7 +187,8 @@ function viewTab() {
   if (state.tab === "nova" && canSchedule()) return viewForm();
   if (state.tab === "equipe" && isAdmin()) return viewEquipe();
   if (state.tab === "ajustes") return viewAjustes();
-  if (isUsuario()) return viewAgendaMontador();
+  if (isUsuario()) return '<h1>Minha agenda</h1><div class="card empty">Sua conta foi criada como <b>Usuário</b>.<br>Peça pro ADM liberar seu cargo (Crediário ou Montador) na aba Equipe.</div>';
+  if (isMontador()) return viewAgendaMontador();
   return viewMontagens();
 }
 
@@ -280,7 +284,7 @@ function cardAssembly(a, staffView) {
     html += '<button class="btn btn-warn grow" data-action="undo-done" data-id="' + a.id + '">Cancelar conclusão</button>';
   }
   html += "</div>";
-  if (!staffView && state.reasonForm && state.reasonForm.id === a.id) {
+  if (state.reasonForm && state.reasonForm.id === a.id) {
     var late = state.reasonForm.kind === "undo-late";
     html += '<div class="reason-form">' +
       "<b>" + (late ? "Cancelar a conclusão desta montagem?" : "Não vou conseguir ir") + "</b>" +
@@ -383,7 +387,7 @@ function viewEquipe() {
         '<div class="muted small">' + esc(p.email || "") + (isSelf ? " (você)" : "") + "</div></div>" +
         '<label class="field" style="margin:0"><span>Cargo</span><select data-role-for="' + p.id + '"' +
         ">" +
-        ["crediario", "usuario"].map(function (r) {
+        ["crediario", "montador", "usuario"].map(function (r) {
           return '<option value="' + r + '"' + (p.role === r ? " selected" : "") + ">" + ROLE_LABEL[r] + "</option>";
         }).join("") + "</select></label>" +
         '<label class="field" style="margin:0"><span>Telefone (WhatsApp)</span>' +
@@ -471,13 +475,13 @@ function bindMain() {
           if (r3.error) throw r3.error; toast("Montagem concluída ✔ Obrigado!");
         } else if (act === "cant") {
           state.reasonForm = { id: id, kind: "cant" }; render();
-          var ta = document.querySelector('[data-reason-input="' + id + '"]'); if (ta) ta.focus();
+          var ta = document.querySelector('[data-reason-input="' + id + '"]'); if (ta) { ta.scrollIntoView({ behavior: "smooth", block: "center" }); ta.focus(); }
           return;
         } else if (act === "undo-done") {
           var cur2 = state.assemblies.find(function (x) { return x.id === id; });
           if (cur2 && cur2.scheduled_date < todayStr()) {
             state.reasonForm = { id: id, kind: "undo-late" }; render();
-            var ta2 = document.querySelector('[data-reason-input="' + id + '"]'); if (ta2) ta2.focus();
+            var ta2 = document.querySelector('[data-reason-input="' + id + '"]'); if (ta2) { ta2.scrollIntoView({ behavior: "smooth", block: "center" }); ta2.focus(); }
             return;
           }
           if (!confirm("Cancelar a conclusão? A montagem volta pra sua agenda.")) return;
