@@ -167,7 +167,8 @@ function viewProfileBar() {
 }
 
 function tabsForRole() {
-  if (isMontador() || isUsuario()) return [["agenda", "🗓️", "Minha agenda"], ["ajustes", "⚙️", "Ajustes"]];
+  if (isMontador()) return [["agenda", "🗓️", "Minha agenda"], ["concluidas", "✔️", "Concluídas"], ["ajustes", "⚙️", "Ajustes"]];
+  if (isUsuario()) return [["agenda", "🗓️", "Minha agenda"], ["ajustes", "⚙️", "Ajustes"]];
   if (canSchedule()) {
     var t = [["montagens", "🗓️", "Montagens"], ["nova", "➕", "Nova"], ["concluidas", "✔️", "Concluídas"]];
     if (isAdmin()) t.push(["equipe", "👥", "Equipe"]);
@@ -186,7 +187,7 @@ function viewNav() {
 function viewTab() {
   if (state.tab === "nova" && canSchedule()) return viewForm();
   if (state.tab === "equipe" && isAdmin()) return viewEquipe();
-  if (state.tab === "concluidas" && canSchedule()) return viewConcluidas();
+  if (state.tab === "concluidas" && (canSchedule() || isMontador())) return viewConcluidas();
   if (state.tab === "ajustes") return viewAjustes();
   if (isUsuario()) return '<h1>Minha agenda</h1><div class="card empty">Sua conta foi criada como <b>Usuário</b>.<br>Peça pro ADM liberar seu cargo (Crediário ou Montador) na aba Equipe.</div>';
   if (isMontador()) return viewAgendaMontador();
@@ -304,7 +305,9 @@ function viewMontagens() {
 
 function viewConcluidas() {
   var done = state.assemblies
-    .filter(function (a) { return a.status === "concluida"; })
+    .filter(function (a) {
+      return a.status === "concluida" && (!isMontador() || a.montador_id === state.profile.id);
+    })
     .sort(function (x, y) {
       return (y.scheduled_date + y.scheduled_time).localeCompare(x.scheduled_date + x.scheduled_time);
     });
@@ -319,7 +322,7 @@ function viewConcluidas() {
         a.scheduled_date === todayStr(-1) ? "Ontem" : fmtDate(a.scheduled_date);
       html += "<h2>" + label + "</h2>";
     }
-    html += cardAssembly(a, true);
+    html += cardAssembly(a, canSchedule());
   });
   return html;
 }
@@ -455,8 +458,7 @@ function viewAgendaMontador() {
     ["Hoje", mine.filter(function (a) { return a.scheduled_date === todayStr() && a.status !== "concluida" && a.status !== "cancelada" && a.status !== "reagendar"; })],
     ["Amanhã", mine.filter(function (a) { return a.scheduled_date === todayStr(1) && a.status !== "concluida" && a.status !== "cancelada" && a.status !== "reagendar"; })],
     ["Semana / próximos dias", mine.filter(function (a) { return a.scheduled_date > todayStr(1) && a.status !== "concluida" && a.status !== "cancelada" && a.status !== "reagendar"; })],
-    ["Atrasadas", mine.filter(function (a) { return a.scheduled_date < todayStr() && a.status !== "concluida" && a.status !== "cancelada" && a.status !== "reagendar"; })],
-    ["Concluídas", mine.filter(function (a) { return a.status === "concluida"; }).slice(-10).reverse()]
+    ["Atrasadas", mine.filter(function (a) { return a.scheduled_date < todayStr() && a.status !== "concluida" && a.status !== "cancelada" && a.status !== "reagendar"; })]
   ];
   var any = false;
   groups.forEach(function (g) {
