@@ -379,7 +379,7 @@ function viewAgendaMontador() {
 function viewEquipe() {
   var team = state.profiles.filter(function (p) { return p.role !== "admin"; });
   return "<h1>Equipe</h1><p class=\"muted small\">Defina o cargo de cada pessoa e o telefone (WhatsApp) dos montadores, " +
-    "para o botão “Enviar pro montador” funcionar. Conta nova nasce <b>Usuário</b> (montador).</p>" +
+    "para o botão “Enviar pro montador” funcionar. Conta nova nasce <b>Usuário</b>; libere como Crediário ou Montador. O botão <b>Excluir perfil</b> apaga a conta e os dados da pessoa (montagens dela inclusive).</p>" +
     (!team.length ? '<div class="card empty">Nenhuma outra conta ainda. Peça pro crediário e pros montadores criarem a conta neste site.</div>' : "") +
     team.map(function (p) {
       var isSelf = p.id === state.profile.id;
@@ -392,6 +392,7 @@ function viewEquipe() {
         }).join("") + "</select></label>" +
         '<label class="field" style="margin:0"><span>Telefone (WhatsApp)</span>' +
         '<input data-phone-for="' + p.id + '" inputmode="tel" placeholder="(44) 99999-9999" value="' + esc(p.phone || "") + '"></label>' +
+        '<button class="btn btn-danger btn-block" data-delete-profile="' + p.id + '" data-delete-name="' + esc(profileName(p)) + '">🗑️ Excluir perfil</button>' +
         "</div></div>";
     }).join("");
 }
@@ -524,6 +525,18 @@ function bindMain() {
       var r = await sb.from("profiles").update({ phone: inp.value.trim() || null }).eq("id", inp.dataset.phoneFor);
       toast(r.error ? "Erro: " + r.error.message : "Telefone salvo ✔");
       await loadData();
+    };
+  });
+
+  document.querySelectorAll("[data-delete-profile]").forEach(function (b) {
+    b.onclick = async function () {
+      var nome = b.dataset.deleteName || "esta pessoa";
+      if (!confirm("Excluir o perfil de " + nome + "?\n\nIsso apaga a conta, o login e os dados dela (montagens dela inclusive) e não tem volta.")) return;
+      if (!confirm("Tem certeza mesmo? " + nome + " não vai conseguir mais entrar.")) return;
+      var r = await sb.rpc("delete_profile_account", { p_profile_id: b.dataset.deleteProfile });
+      if (r.error) { toast("Erro ao excluir: " + r.error.message); return; }
+      toast("Perfil de " + nome + " excluído ✔");
+      await loadData(); render();
     };
   });
 
